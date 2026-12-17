@@ -1,6 +1,6 @@
 window.EPA_PRICES = {
-  "bensin": 17.69,
-  "diesel": 21.68,
-  "updated": "2026-12-17T11:38:06+00:00",
+  "bensin": 17.91,
+  "diesel": 22.03,
+  "updated": "2026-12-17T18:22:37+00:00",
   "source": "bensinpriser.nu (rikssnitt)"
 };
