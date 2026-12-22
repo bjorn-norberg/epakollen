@@ -1,4 +1,4 @@
-const CACHE = "epakollen-v37";
+const CACHE = "epakollen-v38";
 const SHELL = ["./", "styles.css", "app.js", "prices.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png",
   "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css"];
 const shellUrls = SHELL.map((p) => new URL(p, self.registration.scope).href);
