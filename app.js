@@ -19,6 +19,7 @@
     status: $("status"), error: $("error"), results: $("results"),
     rCost: $("r-cost"), rFuel: $("r-fuel"), rDist: $("r-dist"), rMil: $("r-mil"),
     rTime: $("r-time"), rSongs: $("r-songs"), rArrive: $("r-arrive"), rDay: $("r-day"),
+    ferryNote: $("ferry-note"),
     navGoogle: $("nav-google"), navApple: $("nav-apple"),
   };
   const fuelButtons = [...document.querySelectorAll("[data-fuel]")];
@@ -40,6 +41,8 @@
     places: { from: null, to: null },
     route: null,
     departTouched: false,
+    departDay: "",
+    own: {}, // egna val som en delad länk tillfälligt ersatt (se loadSharedTrip) – det är de som sparas
   };
 
   function load() {
@@ -48,7 +51,7 @@
   function save(extra) {
     try {
       const cur = load();
-      localStorage.setItem(STORE, JSON.stringify({ ...cur, fuel: state.fuel, consumption: state.consumption, routeMode: state.routeMode, vehicle: state.vehicle, ...extra }));
+      localStorage.setItem(STORE, JSON.stringify({ ...cur, fuel: state.fuel, consumption: state.consumption, routeMode: state.routeMode, vehicle: state.vehicle, ...state.own, ...extra }));
     } catch { /* privat läge e.d. */ }
   }
 
@@ -160,7 +163,19 @@
   }
   setNow();
   els.now.addEventListener("click", () => { setNow(); renderResult(); });
-  els.depart.addEventListener("input", () => { state.departTouched = true; renderResult(); });
+  function touchDepart() { state.departTouched = true; state.departDay = new Date().toDateString(); }
+  els.depart.addEventListener("input", () => { touchDepart(); renderResult(); });
+  // Appen kan ligga i bakgrunden i timmar. När den visas igen ska "nu" vara nu. En tid man valt själv får stå
+  // kvar samma dag.
+  function refreshDepart() {
+    if (document.visibilityState !== "visible") return;
+    if (state.departTouched && state.departDay === new Date().toDateString()) return;
+    const before = els.depart.value;
+    setNow();
+    if (els.depart.value !== before) renderResult();
+  }
+  document.addEventListener("visibilitychange", refreshDepart);
+  window.addEventListener("pageshow", refreshDepart);
 
   // ---------- Platssök (Photon) ----------
   function placeLabel(f) {
@@ -180,14 +195,16 @@
   }
 
   async function geocode(q, limit = 6) {
-    const params = new URLSearchParams({ q, limit, lang: "default", bbox: SWEDEN_BBOX });
+    const params = new URLSearchParams({ q, limit, lang: "default", bbox: SWEDEN_BBOX, countrycode: "SE" });
     const bias = state.places.from || state.myPos;
     if (bias) { params.set("lat", bias.lat); params.set("lon", bias.lon); }
     const res = await fetch(`https://photon.komoot.io/api/?${params}`);
     if (!res.ok) throw new Error("geocode");
     const data = await res.json();
     const seen = new Set();
-    return data.features.map(toPlace).filter((p) => {
+    // Rutan runt Sverige täcker även delar av grannländerna, så landet kontrolleras också
+    const swedish = data.features.filter((f) => (f.properties.countrycode || "SE") === "SE");
+    return swedish.map(toPlace).filter((p) => {
       const k = p.label.toLowerCase();
       if (seen.has(k)) return false;
       seen.add(k);
@@ -198,7 +215,11 @@
   function setupAutocomplete(key, input, list) {
     let timer, ctrlSeq = 0, items = [], itemsFor = "", active = -1;
 
-    const close = () => { list.hidden = true; active = -1; input.setAttribute("aria-expanded", "false"); };
+    const close = () => {
+      list.hidden = true; active = -1;
+      input.setAttribute("aria-expanded", "false");
+      input.removeAttribute("aria-activedescendant");
+    };
     // Kasta en sökning som är på väg, så att listan inte dyker upp när man redan gått vidare
     const dropSearch = () => { clearTimeout(timer); ctrlSeq++; };
     const pick = (p) => {
@@ -218,16 +239,28 @@
       list.innerHTML = "";
       items.forEach((p, i) => {
         const li = document.createElement("li");
+        li.id = `${list.id}-${i}`;
         li.setAttribute("role", "option");
         li.setAttribute("aria-selected", String(i === active));
         li.textContent = p.main;
         if (p.sub) { const s = document.createElement("small"); s.textContent = p.sub; li.append(s); }
-        li.addEventListener("pointerdown", (e) => { e.preventDefault(); pick(p); });
+        // click och inte pointerdown: då går det att scrolla listan med fingret utan att råka välja
+        li.addEventListener("click", () => pick(p));
         list.append(li);
       });
       list.hidden = items.length === 0;
       input.setAttribute("aria-expanded", String(!list.hidden));
+      // Fokus stannar i fältet, så skärmläsaren behöver veta vilket förslag som är markerat
+      const cur = active >= 0 ? list.children[active] : null;
+      if (!cur) { input.removeAttribute("aria-activedescendant"); return; }
+      input.setAttribute("aria-activedescendant", cur.id);
+      if (cur.offsetTop < list.scrollTop) list.scrollTop = cur.offsetTop;
+      else if (cur.offsetTop + cur.offsetHeight > list.scrollTop + list.clientHeight) {
+        list.scrollTop = cur.offsetTop + cur.offsetHeight - list.clientHeight;
+      }
     };
+    list.addEventListener("mousedown", (e) => e.preventDefault()); // behåll fokus i fältet tills valet är gjort
+    list.addEventListener("pointerdown", dropSearch);              // byt inte ut listan under fingret
 
     // Enter/"Gå" på tangentbordet: ta det markerade förslaget, annars det översta. Har listan inte hunnit
     // komma för det som står i fältet söker calculate() upp platsen i stället.
@@ -376,7 +409,7 @@
           ? { top_speed: 90, use_primary: 1.0 }
           : { top_speed: ROUTE_SPEED, use_primary: 0.1, use_hills: 0.5 },
       },
-      directions_type: "none",
+      directions_type: "maneuvers", // behövs för att se vilka delar som är färja
       units: "kilometers",
       ...(mode === "kortast" && { alternates: 2 }),
     };
@@ -391,16 +424,35 @@
         signal: abort.signal,
       });
     } catch {
-      throw new UserError("Får ingen kontakt med ruttjänsten. Kolla din uppkoppling och försök igen.");
+      throw new UserError(noContact("ruttjänsten"));
     }
     const data = await res.json().catch(() => ({}));
     if (data.error_code === 154) throw new UserError("Sträckan är för lång för ruttjänsten (max ungefär 20 mil fågelvägen). Dela upp resan i två delar.");
     if (res.status === 429) throw new UserError("Ruttjänsten är överbelastad just nu. Vänta en stund och försök igen.");
-    if (!res.ok || !data.trip) throw new UserError("Hittade ingen väg utan motorväg dit. Prova en annan eller närmare plats.");
+    if (NO_ROUTE_CODES.includes(data.error_code)) throw new UserError("Hittade ingen väg utan motorväg dit. Prova en annan eller närmare plats.");
+    if (!res.ok || !data.trip) throw new UserError("Ruttjänsten svarar inte som den ska just nu. Vänta en stund och försök igen.");
     const trips = [data.trip, ...(data.alternates || []).map((x) => x.trip)];
     const best = trips.reduce((x, y) => (y.summary.length < x.summary.length ? y : x));
-    return { km: best.summary.length, coords: decodePolyline6(best.legs[0].shape) };
+    // Färja: sträckan kostar inget bränsle och tiden är färjans, inte fordonets.
+    // km = körd väg, total = hela vägen, ferries = vilka delar av linjen som är färja
+    const ferry = (best.legs[0].maneuvers || []).filter((m) => m.ferry);
+    const sum = (key) => ferry.reduce((n, m) => n + m[key], 0);
+    const ferryKm = sum("length");
+    return {
+      km: Math.max(0, best.summary.length - ferryKm),
+      total: best.summary.length,
+      ferryKm,
+      ferryMin: sum("time") / 60,
+      ferries: ferry.map((m) => [m.begin_shape_index, m.end_shape_index]),
+      coords: decodePolyline6(best.legs[0].shape),
+    };
   }
+
+  // Ruttjänstens koder för att det inte finns någon väg. Allt annat är fel hos tjänsten.
+  const NO_ROUTE_CODES = [170, 171, 442];
+  const noContact = (what) => (navigator.onLine === false
+    ? "Du verkar vara offline. Kolla din uppkoppling och försök igen."
+    : `Får ingen kontakt med ${what}. Den kan ligga nere en stund. Försök igen om några minuter.`);
 
   async function resolvePlace(key, input, seq) {
     if (state.places[key]) return state.places[key];
@@ -408,7 +460,7 @@
     if (!q) return null;
     let r;
     try { r = await geocode(q, 1); }
-    catch { throw new UserError("Får ingen kontakt med platssöket. Kolla din uppkoppling och försök igen."); }
+    catch { throw new UserError(noContact("platssöket")); }
     if (seq !== calcSeq) return null; // användaren har redan ändrat fältet
     if (!r.length) throw new UserError(`Hittade inte "${q}". Prova att skriva ort också.`);
     state.places[key] = r[0];
@@ -423,7 +475,7 @@
   const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const isMobileLayout = () => window.matchMedia("(max-width: 899px)").matches;
   const otherMode = (m = state.routeMode) => (m === "kortast" ? "lugnast" : "kortast");
-  const mins = (km) => Math.round((km / speed()) * 60);
+  const mins = (r) => Math.round((r.km / speed()) * 60 + r.ferryMin);
   const fmtKm = (km) => `${km < 10 ? fmt1.format(km) : fmt0.format(km)} km`;
   const fmtDur = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`);
 
@@ -492,6 +544,7 @@
     try {
       const [a, b] = await Promise.all([resolvePlace("from", els.from, seq), resolvePlace("to", els.to, seq)]);
       if (seq !== calcSeq) return;
+      if (distKm([a.lat, a.lon], [b.lat, b.lon]) < 0.03) throw new UserError("Start och mål är samma plats. Byt ut en av dem.");
       // Båda vägvalen hämtas samtidigt. Det valda måste lyckas, det andra får högst 5 sekunder på sig.
       const mode = state.routeMode;
       const [r, alt] = await Promise.all([
@@ -501,7 +554,7 @@
       if (seq !== calcSeq) return;
       const routes = { [mode]: r, [otherMode(mode)]: alt };
       // Är den lugna vägen kortast är den också "Kortast"
-      if (routes.lugnast && routes.kortast && routes.lugnast.km < routes.kortast.km) routes.kortast = routes.lugnast;
+      if (routes.lugnast && routes.kortast && routes.lugnast.total < routes.kortast.total) routes.kortast = routes.lugnast;
       state.routes = routes;
       state.route = { ...routes[mode], a, b };
       els.results.classList.remove("stale");
@@ -536,7 +589,9 @@
     }
   }
 
-  // Rutorna under kartan: valt vägval med sträcka och tid, det andra med skillnaden
+  const sameRoute = (r, q) => Math.abs(r.total - q.total) < 0.1 && Math.abs(r.ferryKm - q.ferryKm) < 0.1;
+
+  // Rutorna under kartan: det andra vägvalet visar skillnaden. Det valda upprepar inte siffrorna, de står under.
   function renderRouteChoice() {
     const cur = state.routes && state.routes[state.routeMode];
     for (const mode of ["kortast", "lugnast"]) {
@@ -546,15 +601,13 @@
       btn.disabled = false;
       if (!cur) { el.textContent = ""; continue; }
       if (mode === state.routeMode) {
-        el.innerHTML = `${fmtKm(r.km)}${SEP}${fmtDur(mins(r.km))}`;
+        el.textContent = "Visas på kartan";
       } else if (r) {
         const dKm = r.km - cur.km;
-        const dMin = mins(r.km) - mins(cur.km);
-        if (Math.abs(dKm) < 0.1) el.textContent = "Samma väg";
-        else {
-          const sign = dKm > 0 ? "+" : "−";
-          el.innerHTML = `${sign}${fmtKm(Math.abs(dKm))}${SEP}${sign}${fmtDur(Math.abs(dMin))}`;
-        }
+        const dMin = mins(r) - mins(cur);
+        const sign = (d) => (d < 0 ? "−" : "+");
+        if (sameRoute(r, cur)) el.textContent = "Samma väg";
+        else el.innerHTML = `${sign(dKm)}${fmtKm(Math.abs(dKm))}${SEP}${sign(dMin)}${fmtDur(Math.abs(dMin))}`;
       } else {
         el.textContent = "Gick inte att räkna";
         btn.disabled = true;
@@ -584,10 +637,10 @@
   function renderResult() {
     if (!state.route) return;
     countSeq++; // avbryter en pågående uppräkning av kostnaden
-    const km = state.route.km;
+    const { km, ferryKm, ferryMin } = state.route;
     const liters = (km / 10) * state.consumption;
     const cost = liters * currentPrice();
-    const minutes = Math.round((km / speed()) * 60);
+    const minutes = mins(state.route);
 
     els.rCost.textContent = `${fmt0.format(Math.round(cost))} kr`;
     els.rFuel.innerHTML = `${fmt1.format(liters)} liter ${state.fuel}${SEP}${fmt2.format(currentPrice())} kr/l`;
@@ -597,8 +650,10 @@
       ? `${minutes}<small>min</small>`
       : `${Math.floor(minutes / 60)}<small>h</small>&nbsp;${String(minutes % 60).padStart(2, "0")}<small>min</small>`;
     const songs = Math.max(1, Math.round(minutes / 3.5));
-    els.rSongs.textContent = `≈ ${songs} ${songs === 1 ? "låt" : "låtar"}`;
-    els.rMil.textContent = `${fmt1.format(km / 10)} mil`;
+    els.rSongs.textContent = ferryKm ? "inkl. färja" : `≈ ${songs} ${songs === 1 ? "låt" : "låtar"}`;
+    els.rMil.textContent = ferryKm ? `+ ${fmtKm(ferryKm)} färja` : `${fmt1.format(km / 10)} mil`;
+    els.ferryNote.hidden = !ferryKm;
+    els.ferryNote.textContent = `Resan går med färja, överfarten tar ungefär ${fmtDur(Math.round(ferryMin)).replace(/ /g, "\u00a0")}. Väntetid och eventuell biljett ingår inte, så kolla avgångarna innan du åker.`;
 
     const [hh, mm] = (els.depart.value || "00:00").split(":").map(Number);
     const dep = new Date(); dep.setHours(hh, mm, 0, 0);
@@ -672,14 +727,14 @@
     }
   }
 
-  // Det andra vägvalet: svag prickad linje under den valda rutten. Ett tryck på linjen byter vägval.
+  // Det andra vägvalet: ljuslila prickad linje under den valda rutten. Ett tryck på linjen byter vägval.
   function drawAlt() {
     if (altLayer) { altLayer.remove(); altLayer = null; }
     const other = otherMode();
     const r = state.routes && state.routes[other];
     if (!map || !r || !state.route) return;
-    if (Math.abs(r.km - state.route.km) < 0.1) return; // samma väg – inget att visa
-    altLayer = L.polyline(r.coords, { color: "#D4FF3A", weight: 4, opacity: 0.55, dashArray: "1 9", lineCap: "round" }).addTo(map);
+    if (sameRoute(r, state.route)) return; // samma väg – inget att visa
+    altLayer = L.polyline(r.coords, { color: "#CFC2FF", weight: 5, opacity: 0.95, dashArray: "1 10", lineCap: "round" }).addTo(map);
     altLayer.bringToBack();
     altLayer.on("click", () => setRouteMode(other, true));
   }
@@ -728,10 +783,12 @@
     return Math.hypot(x, y) * 6371;
   }
 
-  // Punkter jämnt fördelade längs rutten (t.ex. vid 25 %, 50 %, 75 %).
-  function pointsAlong(coords, n) {
+  // Punkter jämnt fördelade längs rutten (t.ex. vid 25 %, 50 %, 75 %). Färjesträckor räknas inte, så att ingen
+  // punkt hamnar ute på vattnet.
+  function pointsAlong({ coords, ferries }, n) {
+    const atSea = (i) => ferries.some(([from, to]) => i > from && i <= to);
     const cum = [0];
-    for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + distKm(coords[i - 1], coords[i]));
+    for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + (atSea(i) ? 0 : distKm(coords[i - 1], coords[i])));
     const total = cum[cum.length - 1];
     const out = [];
     let i = 0;
@@ -746,8 +803,8 @@
   const ll = ([lat, lon]) => `${lat.toFixed(5)},${lon.toFixed(5)}`;
 
   function updateNavLinks() {
-    const { coords, a, b } = state.route;
-    // Google Maps: "undvik motorvägar" + 3 punkter längs vår rutt så att appen följer samma väg.
+    const { a, b } = state.route;
+    // Google Maps: "undvik motorvägar" + 3 punkter längs vår rutt så att appen oftast följer samma väg.
     // Fler än 3 punkter ignoreras i mobilwebbläsare, och för korta resor behövs inga.
     const params = new URLSearchParams({
       api: "1",
@@ -758,7 +815,7 @@
     });
     // Utan origin startar Google Maps från telefonens position.
     if (a !== state.myPos) params.set("origin", ll([a.lat, a.lon]));
-    if (state.route.km > 3) params.set("waypoints", pointsAlong(coords, 3).map(ll).join("|"));
+    if (state.route.km > 3) params.set("waypoints", pointsAlong(state.route, 3).map(ll).join("|"));
     const web = `https://www.google.com/maps/dir/?${params}`;
     // Från en installerad app öppnas google.com-länkar i en inbyggd webbvy i stället för i Google Maps-appen.
     // Därför lämnas samma adress över direkt till appen, så att "undvik motorvägar" och punkterna följer med:
@@ -818,6 +875,7 @@
     state.routeMode = mode;
     routeButtons.forEach((b) => b.setAttribute("aria-checked", String(b.dataset.route === mode)));
     if (!user) return;
+    delete state.own.routeMode;
     save();
     if (!state.route) return;
     const r = state.routes && state.routes[mode];
@@ -841,7 +899,9 @@
     renderResult(); // bara restid och ankomst ändras – rutten är densamma
   }
   vehicleButtons.forEach((b) => b.addEventListener("click", () => {
-    if (b.dataset.vehicle !== state.vehicle) setVehicle(b.dataset.vehicle);
+    if (b.dataset.vehicle === state.vehicle) return;
+    delete state.own.vehicle;
+    setVehicle(b.dataset.vehicle);
   }));
 
   setVehicle(state.vehicle);
@@ -992,7 +1052,7 @@
   }
   function shareData() {
     const { a, b } = state.route;
-    const minutes = mins(state.route.km);
+    const minutes = mins(state.route);
     const [hh, mm] = (els.depart.value || "00:00").split(":").map(Number);
     const dep = new Date(); dep.setHours(hh, mm, 0, 0);
     const arr = new Date(dep.getTime() + minutes * 60000).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
@@ -1000,8 +1060,9 @@
     const name = (p) => (isPrivate(p) ? areaName(p) : placeName(p));
     const text = `Åker ${isHome(a) ? "hemifrån" : `från ${name(a)}`} ${when}, framme ${isHome(b) ? "hemma" : `i ${name(b)}`} ca ${arr}.`;
     const pos = (p) => (isPrivate(p) ? `${p.lat.toFixed(2)},${p.lon.toFixed(2)}` : ll([p.lat, p.lon]));
-    const q = new URLSearchParams({ fran: name(a), till: name(b), f: pos(a), t: pos(b) });
-    if (state.routeMode === "lugnast") q.set("v", "lugnast");
+    // Vägval, fordon och avresetid följer med, så att mottagaren ser samma ankomsttid som i texten
+    const q = new URLSearchParams({ fran: name(a), till: name(b), f: pos(a), t: pos(b), v: state.routeMode, fordon: state.vehicle });
+    if (els.depart.value) q.set("kl", els.depart.value);
     const base = location.protocol === "file:" ? "https://epa.junestaden.se/" : location.origin + location.pathname;
     return { text, url: `${base}?${q}` };
   }
@@ -1039,10 +1100,23 @@
     if (fran) { els.from.value = fran; state.places.from = parse(q.get("f"), fran); }
     els.to.value = till;
     state.places.to = parse(q.get("t"), till);
-    if (q.get("v") === "lugnast" || q.get("v") === "kortast") setRouteMode(q.get("v"), false);
+    // Länkens vägval och fordon gäller bara den här resan. Mottagarens egna val ligger kvar sparade.
+    const mode = q.get("v"), vehicle = q.get("fordon"), time = q.get("kl");
+    if ((mode === "lugnast" || mode === "kortast") && mode !== state.routeMode) {
+      state.own.routeMode = state.routeMode;
+      setRouteMode(mode, false);
+    }
+    if (Object.keys(VEHICLES).includes(vehicle) && vehicle !== state.vehicle) {
+      state.own.vehicle = state.vehicle;
+      setVehicle(vehicle);
+    }
+    if (/^([01]\d|2[0-3]):[0-5]\d$/.test(time || "")) { els.depart.value = time; touchDepart(); }
     try { history.replaceState(null, "", location.pathname); } catch { /* ignorera */ }
     if (fran) calculate();
   })();
+
+  // Länken Integritet i sidfoten fäller ut frågan den pekar på
+  $("privacy-link").addEventListener("click", () => { $("integritet").open = true; });
 
   // ---------- Installera som app ----------
   // Android/Chrome: knappen öppnar telefonens egen installationsruta direkt (beforeinstallprompt).

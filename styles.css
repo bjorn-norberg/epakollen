@@ -99,7 +99,7 @@ input[type="text"], input[type="number"], input[type="time"], select {
   transition: border-color .15s, background .15s;
   -webkit-appearance: none; appearance: none;
 }
-input::placeholder { color: #7D739F; }
+input::placeholder { color: #9F95C4; }
 input:focus, select:focus { border-color: var(--lime); background: #2A2150; }
 input[type="number"] { font-variant-numeric: tabular-nums; }
 
@@ -139,7 +139,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 
 .locate {
   flex: none; display: flex; align-items: center; gap: 6px;
-  height: 38px; margin-right: 8px; padding: 0 12px 0 9px;
+  height: 44px; margin-right: 6px; padding: 0 12px 0 10px;
   border: 0; border-radius: 12px;
   background: rgba(212, 255, 58, .14); color: var(--lime);
   font-size: 13.5px; font-weight: 700; white-space: nowrap;
@@ -152,7 +152,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 
 /* Töm-knapp (×) – syns bara när fältet har text */
 .clear {
-  flex: none; width: 36px; height: 36px; margin-right: 6px;
+  flex: none; width: 40px; height: 40px; margin-right: 6px;
   display: grid; place-items: center;
   border: 0; border-radius: 50%;
   background: rgba(255, 255, 255, .08); color: var(--muted);
@@ -163,7 +163,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .swap {
-  flex: none; width: 42px; height: 42px; border-radius: 14px;
+  flex: none; width: 44px; height: 44px; border-radius: 14px;
   display: grid; place-items: center;
   border: 2px solid var(--line); background: transparent;
   color: var(--text);
@@ -177,7 +177,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
   background: #2A2150; border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   box-shadow: 0 16px 40px rgba(0, 0, 0, .5);
-  max-height: 280px; overflow-y: auto;
+  max-height: 280px; overflow-y: auto; overscroll-behavior: contain;
 }
 .suggest li {
   padding: 11px 12px; border-radius: 10px; cursor: pointer;
@@ -199,7 +199,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 
 /* Ditt fordon: val av fordon alltid synligt, bränsle/förbrukning/pris hopfällt under */
 .epa h2 { margin-bottom: 12px; }
-.segmented button small { font: 600 11.5px/1 var(--font); opacity: .7; margin-left: 4px; }
+.segmented button small { font: 600 12px/1 var(--font); opacity: .85; margin-left: 4px; }
 .fuelbox { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .fuelbox summary {
   display: flex; align-items: center; gap: 10px;
@@ -240,7 +240,7 @@ details[open] > summary .chev { transform: rotate(180deg); }
 }
 .segmented button:active { transform: scale(.97); }
 
-.segmented-sm button { height: 42px; font-size: 15.5px; }
+.segmented-sm button { height: 44px; font-size: 15.5px; }
 .hint { margin: 8px 2px 0; font-size: 13px; color: var(--muted); }
 
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
@@ -337,11 +337,24 @@ select option { background: #241C44; }
   min-width: 0; padding: 12px 12px; border-radius: 16px;
   background: var(--card); border: 1px solid var(--line);
 }
-.stat .label { margin: 0 0 4px; font-size: 11px; }
+.stat .label { margin: 0 0 4px; font-size: 11.5px; }
 .stat strong { display: block; font: 700 22px/1.1 var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stat strong small { font-size: .6em; font-weight: 700; margin-left: 1px; }
-.stat .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; line-height: 1.3; }
+.stat .sub { display: block; color: var(--muted); font-size: 12.5px; margin-top: 3px; line-height: 1.3; }
 .stat-arrive strong { color: var(--pink); }
+/* Små telefoner: restiden ska få plats i sin ruta */
+@media (max-width: 374px) {
+  .stat { padding: 12px 9px; }
+  .stat strong { font-size: 19px; }
+}
+
+/* Visas bara när rutten går med färja */
+.ferry-note {
+  margin: 10px 0 0; padding: 11px 14px; border-radius: var(--radius-sm);
+  background: rgba(56, 225, 255, .1); border: 1px solid rgba(56, 225, 255, .35);
+  font-size: 14px;
+}
+.ferry-note[hidden] { display: none; }
 
 .nav { margin-top: 10px; }
 .nav-row { display: flex; gap: 8px; }
@@ -375,7 +388,7 @@ select option { background: #241C44; }
 .places:empty { display: none; }
 .pchip {
   display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
-  height: 34px; padding: 0 12px; border-radius: 999px;
+  height: 42px; padding: 0 14px; border-radius: 999px;
   border: 1px solid var(--line); background: var(--card-2);
   font-size: 13.5px; font-weight: 600;
 }
@@ -384,7 +397,7 @@ select option { background: #241C44; }
 .pchip.recent svg { stroke: var(--muted); }
 .pchip.empty { background: transparent; border-style: dashed; color: var(--muted); }
 .pchip.empty svg, .pchip.tool svg { stroke: var(--muted); }
-.pchip.tool { padding: 0 10px; background: transparent; }
+.pchip.tool { padding: 0 13px; background: transparent; }
 .pchip:active { background: #2A2150; }
 
 .slot { padding: 12px 0; border-top: 1px solid var(--line); }
@@ -393,7 +406,7 @@ select option { background: #241C44; }
 .slot p { margin: 2px 0 8px; color: var(--muted); font-size: 13.5px; }
 .slot-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .slot-btns button {
-  height: 36px; padding: 0 12px; border-radius: 10px; max-width: 100%;
+  height: 44px; padding: 0 14px; border-radius: 12px; max-width: 100%;
   border: 1px solid var(--line); background: var(--card-2);
   font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -414,7 +427,7 @@ select option { background: #241C44; }
 }
 .nav-alt[hidden] { display: none; }
 .results.stale .nav { pointer-events: none; }
-.fine { margin: 12px 4px 0; font-size: 12.5px; color: var(--muted); }
+.fine { margin: 12px 4px 0; font-size: 13px; color: var(--muted); }
 
 .about { margin-top: 28px; padding: 0 4px; color: var(--muted); }
 .about h2 { margin: 0 0 6px; font: 700 15px/1.3 var(--font-display); color: var(--text); }
@@ -432,7 +445,7 @@ select option { background: #241C44; }
 .faq summary .chev { width: 18px; height: 18px; }
 .faq details p { margin: 0 0 14px; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
 
-.foot { margin-top: 26px; text-align: center; font-size: 11.5px; color: #6E6592; }
+.foot { margin-top: 26px; text-align: center; font-size: 12.5px; line-height: 1.9; color: var(--muted); }
 .foot a { color: inherit; }
 
 /* Dator: app-layout som i Nordrange – formulär och resultat i en kolumn till vänster,
@@ -452,7 +465,6 @@ select option { background: #241C44; }
   .map-wrap { margin: 0; padding: 20px 16px 20px 16px; min-height: 0; }
   .map { height: 100%; }
   .map-hint { font-size: 14px; }
-  body.has-install .app { padding-bottom: 0; }
   body.has-install .panel { padding-bottom: 110px; }
 }
 @media (min-width: 1280px) {
@@ -479,6 +491,8 @@ select option { background: #241C44; }
   .about { order: 5; }
   .faq { order: 6; }
   .foot { order: 7; }
+  /* Plats för installationsrutan så att den inte döljer slutet av sidan (datorn: se .panel ovan) */
+  body.has-install .app { padding-bottom: calc(env(safe-area-inset-bottom) + 100px); }
 }
 
 /* Installerad app: smal topprad i stället för stor rubrik */
@@ -509,21 +523,19 @@ select option { background: #241C44; }
 }
 .install-main img { flex: none; border-radius: 10px; }
 .install-text { flex: 1; min-width: 0; }
-.install-text strong { display: block; font: 700 15.5px/1.2 var(--font-display); white-space: nowrap; }
-.install-text small { display: block; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.install-text strong { display: block; font: 700 15.5px/1.2 var(--font-display); }
+.install-text small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.3; }
 .install-go {
   flex: none; padding: 9px 12px; border-radius: 12px;
   background: var(--lime); color: var(--lime-ink);
   font-weight: 800; font-size: 13.5px;
 }
 .install-close {
-  flex: none; width: 40px; height: 56px;
+  flex: none; width: 44px; height: 56px;
   display: grid; place-items: center;
   background: none; border: 0; color: var(--muted);
 }
 .install-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
-/* Plats för rutan så att den inte döljer slutet av sidan */
-body.has-install .app { padding-bottom: calc(env(safe-area-inset-bottom) + 100px); }
 
 .sheet {
   width: min(100% - 24px, 460px); margin: auto auto calc(env(safe-area-inset-bottom) + 12px);

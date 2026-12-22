@@ -1,5 +1,7 @@
-const CACHE = "epakollen-v36";
-const SHELL = ["./", "index.html", "styles.css", "app.js", "prices.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png"];
+const CACHE = "epakollen-v37";
+const SHELL = ["./", "styles.css", "app.js", "prices.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png",
+  "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css"];
+const shellUrls = SHELL.map((p) => new URL(p, self.registration.scope).href);
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -17,13 +19,21 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  // Adressen utan frågedel: en delad länk innehåller platser och ska aldrig sparas
+  const key = url.origin + url.pathname;
   e.respondWith(
     fetch(e.request, { cache: "no-cache" }) // fråga alltid servern om nyare version
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        // Bara lyckade svar på filerna i SHELL sparas, aldrig felsidor
+        if (res.ok && shellUrls.includes(key)) {
+          const copy = res.clone();
+          e.waitUntil(caches.open(CACHE).then((c) => c.put(key, copy)));
+        }
         return res;
       })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }))
+      .catch(async () => {
+        const hit = await caches.match(e.request.mode === "navigate" ? shellUrls[0] : key);
+        return hit || Response.error();
+      })
   );
 });

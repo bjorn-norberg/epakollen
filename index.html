@@ -73,7 +73,7 @@
       "name": "Hur räknas restid och kostnad?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Restiden räknas på 30 km/h för EPA och A-traktor och på 45 km/h för mopedbil, hela vägen och utan pauser. Kostnaden är sträckan i mil gånger förbrukningen gånger bränslepriset. Priset är rikssnittet för 95 (E10) eller diesel från bensinpriser.nu och uppdateras två gånger per dag. Du kan också skriva in ditt eget pris."
+        "text": "Restiden räknas på 30 km/h för EPA och A-traktor och på 45 km/h för mopedbil, hela vägen och utan pauser. Kostnaden är sträckan i mil gånger förbrukningen gånger bränslepriset. Priset är rikssnittet för 95 (E10) eller diesel från bensinpriser.nu och uppdateras två gånger per dag. Du kan också skriva in ditt eget pris. Går resan med färja räknas överfarten in i restiden men inte i bränslet. Väntetid och biljett ingår inte."
       }
     },
     {
@@ -99,6 +99,14 @@
         "@type": "Answer",
         "text": "Ingenting. EPAkollen är gratis och du behöver inget konto."
       }
+    },
+    {
+      "@type": "Question",
+      "name": "Vad händer med platserna jag skriver in?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Hem, Skolan, senaste platser och dina val sparas bara i din webbläsare. EPAkollen har inga konton, inga egna kakor och ingen statistik. För att kunna räkna skickar webbläsaren det du söker på och din position, om du trycker på Min plats, till platssöket Photon, och start och mål till ruttjänsten Valhalla. Kartbilderna kommer från Esri och typsnitten från Google. De tjänsterna ser din IP-adress, precis som alla webbplatser du besöker. När du startar navigeringen öppnas resan i Google Maps eller Apple Kartor. Delar du en resa ligger platserna i länken, men Hem och din egen position avrundas och visas bara som ort."
+      }
     }
   ]
 }
@@ -115,8 +123,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-  <link rel="stylesheet" href="styles.css?v=36">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.9.4">
+  <link rel="stylesheet" href="styles.css?v=37">
 </head>
 <body>
   <main class="app">
@@ -225,6 +233,8 @@
           <div class="stat stat-arrive"><span class="label">Framme</span><strong id="r-arrive">–</strong><span class="sub" id="r-day"></span></div>
         </div>
 
+        <p class="ferry-note" id="ferry-note" hidden></p>
+
         <div class="nav">
           <div class="nav-row">
             <a class="nav-btn" id="nav-google" href="#" rel="noopener">
@@ -239,7 +249,7 @@
           <a class="nav-alt" id="nav-apple" href="#" hidden>Öppna i Apple Kartor istället</a>
         </div>
 
-        <p class="fine">Räknat på <span id="fine-speed">30</span> km/h utan pauser. Navigeringen öppnar Google Maps med "undvik motorvägar" och följer samma väg – kartappens restid gäller bil. Kolla alltid skyltarna själv.</p>
+        <p class="fine">Räknat på <span id="fine-speed">30</span> km/h utan pauser. Navigeringen öppnar Google Maps med "undvik motorvägar" och punkter längs rutten. Oftast blir det samma väg, men Google Maps kan välja annorlunda, och restiden där gäller bil. Kolla alltid skyltarna själv.</p>
       </section>
 
       <section class="about" aria-labelledby="about-title">
@@ -267,7 +277,7 @@
       </details>
       <details>
         <summary>Hur räknas restid och kostnad?<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <p>Restiden räknas på 30 km/h för EPA och A-traktor och på 45 km/h för mopedbil, hela vägen och utan pauser. Kostnaden är sträckan i mil gånger förbrukningen gånger bränslepriset. Priset är rikssnittet för 95 (E10) eller diesel från bensinpriser.nu och uppdateras två gånger per dag. Du kan också skriva in ditt eget pris.</p>
+        <p>Restiden räknas på 30 km/h för EPA och A-traktor och på 45 km/h för mopedbil, hela vägen och utan pauser. Kostnaden är sträckan i mil gånger förbrukningen gånger bränslepriset. Priset är rikssnittet för 95 (E10) eller diesel från bensinpriser.nu och uppdateras två gånger per dag. Du kan också skriva in ditt eget pris. Går resan med färja räknas överfarten in i restiden men inte i bränslet. Väntetid och biljett ingår inte.</p>
       </details>
       <details>
         <summary>Varför går det inte att räkna längre än ungefär 20 mil?<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
@@ -281,11 +291,15 @@
         <summary>Vad kostar EPAkollen?<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
         <p>Ingenting. EPAkollen är gratis och du behöver inget konto.</p>
       </details>
+      <details id="integritet">
+        <summary>Vad händer med platserna jag skriver in?<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <p>Hem, Skolan, senaste platser och dina val sparas bara i din webbläsare. EPAkollen har inga konton, inga egna kakor och ingen statistik. För att kunna räkna skickar webbläsaren det du söker på och din position, om du trycker på Min plats, till platssöket Photon, och start och mål till ruttjänsten Valhalla. Kartbilderna kommer från Esri och typsnitten från Google. De tjänsterna ser din IP-adress, precis som alla webbplatser du besöker. När du startar navigeringen öppnas resan i Google Maps eller Apple Kartor. Delar du en resa ligger platserna i länken, men Hem och din egen position avrundas och visas bara som ort.</p>
+      </details>
       </section>
 
       <footer class="foot">
         Karta © Esri, <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Rutt: Valhalla · Pris: bensinpriser.nu<br>
-        © <span id="credit-year">2026</span> <a href="https://www.linkedin.com/in/bj%C3%B6rn-norberg-088992345" rel="author me noopener" target="_blank">Björn Norberg</a> · Fler verktyg på <a href="https://junestaden.se">junestaden.se</a>
+        © <span id="credit-year">2026</span> <a href="https://www.linkedin.com/in/bj%C3%B6rn-norberg-088992345" rel="author me noopener" target="_blank">Björn Norberg</a> · Fler verktyg på <a href="https://junestaden.se">junestaden.se</a> · <a href="#integritet" id="privacy-link">Integritet</a>
       </footer>
       <script>document.getElementById('credit-year').textContent = new Date().getFullYear();</script>
     </div>
@@ -302,7 +316,7 @@
       <img src="icons/icon-192.png" alt="" width="40" height="40">
       <span class="install-text">
         <strong>Installera som app</strong>
-        <small id="install-sub">Ligger på hemskärmen – öppnas direkt</small>
+        <small id="install-sub">Öppnas från hemskärmen</small>
       </span>
       <span class="install-go">Installera</span>
     </button>
@@ -333,8 +347,8 @@
     <button type="button" class="sheet-ok" id="sheet-ok">Fattar!</button>
   </dialog>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="prices.js?v=36"></script>
-  <script src="app.js?v=36"></script>
+  <script src="vendor/leaflet/leaflet.js?v=1.9.4"></script>
+  <script src="prices.js?v=37"></script>
+  <script src="app.js?v=37"></script>
 </body>
 </html>
